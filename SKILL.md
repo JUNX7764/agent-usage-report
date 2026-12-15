@@ -136,11 +136,11 @@ python3 scripts/scan_injection.py <root> -o <work>/injection-<id>.json
 
 ### 6. 聚合数据并渲染报告
 
-把盘点结果写成 `report_input.json`（schema 见 `references/output-contract.md`）。**每个活跃项目必须补 1–3 条有真实证据的 `milestones`**（从 git commits / 会话记录里提取日期+事件）——它们会汇成报告的「03 成就墙」项目卡的里程碑芯片和「04 周期时间线」。如果某个项目实在找不到证据（无 Git 也无会话内容可挙），`build_report_data.py` 会自动从全局 `session_timestamps` 推算基础里程碑（项目启动 / 高峰期 / 最后更新），但表现力会明显下降。
+把盘点结果写成 `report_input.json`（schema 见 `references/output-contract.md`）。**优先为每个活跃项目整理 1–3 条有真实证据的 `milestones`**（从 Git 提交或会话记录提取日期和事件），用于「03 成就墙」和「04 周期时间线」。只有会话日期时，把能归属到该项目的时间戳放在 `projects[].session_timestamps`，脚本只标出本期内有记录的首尾日期。缺乏项目证据就留空，不把全局时间戳当成各项目的启动或交付日期。
 
 **生成前自检清单**：
 - [ ] `projects` 数量 ≥ 已知活跃项目数（没漏项目）
-- [ ] `projects` 中 `milestones` 非空的项目占比 ≥ 80%（没偷工减料）
+- [ ] 有明确里程碑的项目占比低于 80% 时，逐一复查缺失项目，不为凑数量编造事件
 - [ ] 每个 `milestone` 都有真实日期和具体事件描述（不是“项目启动”这种空话）
 
 **生成 narrative 和 Agent 评语时**，必须参考 `references/narrative-writing-guide.md`：

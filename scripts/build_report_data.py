@@ -167,7 +167,7 @@ def generate_project_badges(project: Dict[str, Any]) -> List[Dict[str, Any]]:
     # Speed-based badges
     if active_days == 1:
         badges.append({"text": "速通成就", "level": "epic"})
-    elif active_days <= 3:
+    elif 1 < active_days <= 3:
         badges.append({"text": "疾跑模式", "level": "rare"})
     elif active_days > 30:
         badges.append({"text": "慢工出细活", "level": ""})
@@ -199,6 +199,30 @@ def generate_project_badges(project: Dict[str, Any]) -> List[Dict[str, Any]]:
         badges.append({"text": "视觉产出", "level": ""})
     
     return badges
+
+
+def project_milestones(project: Dict[str, Any], start: date, end: date) -> List[Dict[str, str]]:
+    """Prefer explicit events. Global timestamps cannot date a particular project."""
+    events = []
+    for item in project.get("milestones") or []:
+        field = f"project {project['name']} 的 milestone.date"
+        day = parse_date(item.get("date") if isinstance(item, dict) else None, field)
+        events.append({"date": day.isoformat(), "text": str(item.get("text", ""))})
+    if events:
+        return events
+
+    # Report only observed activity, not an inferred launch or delivery.
+    days = {parse_timestamp(str(raw)).date() for raw in project.get("session_timestamps") or []}
+    days = {day for day in days if start <= day <= end}
+    if not days:
+        return []
+    first, last = min(days), max(days)
+    if first == last:
+        return [{"date": first.isoformat(), "text": "记录到项目会话"}]
+    return [
+        {"date": first.isoformat(), "text": "本期首次记录到项目会话"},
+        {"date": last.isoformat(), "text": "本期最近一次项目会话"},
+    ]
 
 
 def compute_fun_stats(timestamps: List[datetime]) -> Dict[str, Any]:
@@ -408,19 +432,6 @@ def build(data: Dict[str, Any]) -> Dict[str, Any]:
         name = (row or {}).get("name")
         if not name:
             raise ValueError("projects 中每一项都必须有 name")
-        milestones = row.get("milestones") or []
-        for m in milestones:
-            parse_date(m["date"], f"project {name} 的 milestone.date")
-        
-        # 自动推算 milestones：如果项目没有提供 milestones，从全局 session_timestamps 推算基础里程碑
-        if not milestones:
-            session_count_val = row.get("session_count") or 0
-            active_days_val = row.get("active_days") or 0
-            if session_count_val > 0 and active_days_val > 0:
-                # 暂存为占位符，后面会在 timestamps 解析后从全局时间戳推算
-                # 这里标记需要自动生成，等 timestamps 可用后再填充
-                milestones = [{"_auto": True}]  # placeholder
-        
         session_count = row.get("session_count")
         if session_count is not None and (not isinstance(session_count, int) or session_count < 0):
             raise ValueError(f"project {name} 的 session_count 必须是非负整数")
@@ -443,9 +454,7 @@ def build(data: Dict[str, Any]) -> Dict[str, Any]:
             "activity": row.get("activity"),
             "session_count": session_count,
             "active_days": active_days,
-            "milestones": [
-                {"date": m["date"], "text": str(m.get("text", ""))} for m in milestones
-            ],
+            "milestones": project_milestones(row, start, end),
             "badges": existing_badges + auto_badges,
         })
 
@@ -460,27 +469,6 @@ def build(data: Dict[str, Any]) -> Dict[str, Any]:
     for agent_data in normalized_agents:
         agent_data["tags"] = generate_agent_tags(agent_data["_raw"], timestamps)
         del agent_data["_raw"]  # Remove temporary raw data
-
-    # 自动推算项目 milestones：如果项目没有提供 milestones，从全局 timestamps 推算基础里程碑
-    for proj in normalized_projects:
-        if proj["milestones"] and proj["milestones"][0].get("_auto"):
-            # 需要自动生成
-            proj["milestones"] = []
-            if timestamps:
-                sorted_ts = sorted(timestamps)
-                # 项目启动：周期内第一个会话
-                first_date = sorted_ts[0].strftime("%Y-%m-%d")
-                proj["milestones"].append({"date": first_date, "text": f"{proj['name']} 项目启动"})
-                
-                # 如果 active_days >= 7，添加中期里程碑（高峰期）
-                if proj.get("active_days", 0) >= 7 and len(sorted_ts) >= 3:
-                    mid_idx = len(sorted_ts) // 2
-                    mid_date = sorted_ts[mid_idx].strftime("%Y-%m-%d")
-                    proj["milestones"].append({"date": mid_date, "text": f"{proj['name']} 持续迭代"})
-                
-                # 最后更新：周期内最后一个会话
-                last_date = sorted_ts[-1].strftime("%Y-%m-%d")
-                proj["milestones"].append({"date": last_date, "text": f"{proj['name']} 最近更新"})
 
     sessions_total = sum(a["session_count"] or 0 for a in normalized_agents)
     top_agent = None
@@ -548,7 +536,9 @@ def build(data: Dict[str, Any]) -> Dict[str, Any]:
             if not agent.get("session_count"):
                 continue
             for proj in normalized_projects:
-                if agent["name"] in (proj.get("ai_tools") or []) and proj.get("session_count"):
+                # A shared project's total is not each contributor's session count.
+                if (proj["ai_tools"] == [agent["name"]] and proj["session_count"]
+                        and proj["session_count"] <= agent["session_count"]):
                     ratio = round(proj["session_count"] / agent["session_count"] * 100, 1)
                     dedications.append({
                         "agent": agent["name"],
