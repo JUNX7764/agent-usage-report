@@ -22,9 +22,9 @@
 
 | Agent | macOS path | Windows path | Format | Progressive read method |
 |-------|-----------|--------------|--------|------------------------|
-| **Proma** | `~/.proma/` | `%USERPROFILE%\.proma\` | JSONL (streaming) | `proma session info/outline/search/export` |
+| **Proma** | `~/.proma/` | `%USERPROFILE%\.proma\` | JSONL (streaming) | `proma session info/outline/search` |
 | **Claude Code** | `~/.claude/` | `%USERPROFILE%\.claude\` | JSONL | Read transcript JSONL; extract user/assistant turns; group by project |
-| **Hermes** | `~/.hermes/` | `%USERPROFILE%\.hermes\` | SQLite + JSON | Read SQLite read-only (`SELECT` only); or ask user to export via Hermes Desktop |
+| **Hermes** | `~/.hermes/` | `%USERPROFILE%\.hermes\` | SQLite + JSON | Read SQLite read-only (`SELECT` only); skip if unavailable |
 | **Cursor** | `~/Library/Application Support/Cursor/` | `%APPDATA%\Cursor\` | JSON (conversation/composer) | Search for `*conversation*` `*composer*` `*aiChat*` JSON files |
 | **Codex (OpenAI)** | `~/Documents/Codex/` or `~/.codex/` | `%USERPROFILE%\Documents\Codex\` or `%USERPROFILE%\.codex\` | Markdown + JSON | Read directory README/PLAN/AGENTS files; scan .md files for session content |
 | **Windsurf** | `~/.windsurf/` `~/Library/Application Support/Windsurf/` `~/.codeium/windsurf/` (Cascade conversations/memories) | `%USERPROFILE%\.windsurf\` `%APPDATA%\Windsurf\` | JSON | Search for conversation history files |
@@ -33,7 +33,7 @@
 | **Continue** | `~/.continue/` | `%USERPROFILE%\.continue\` | JSON | Read session JSON files |
 | **GitHub Copilot** | VS Code extension | No local session history (cloud-only) | N/A | User self-report; check `.github/copilot-instructions.md` in projects |
 | **Ollama** | `~/.ollama/` | `%USERPROFILE%\.ollama\` | Log / JSON | Read log files for model usage; note models pulled |
-| **LM Studio** | `~/Library/Application Support/LM Studio/` or `~/.lmstudio/` | `%APPDATA%\LM Studio\` or `%USERPROFILE%\.lmstudio\` | SQLite / JSON | Check for conversation history; may need user export |
+| **LM Studio** | `~/Library/Application Support/LM Studio/` or `~/.lmstudio/` | `%APPDATA%\LM Studio\` or `%USERPROFILE%\.lmstudio\` | SQLite / JSON | Use only supported local history after confirmation |
 | **OMLX** | `~/Library/Application Support/OMLX*` | `%APPDATA%\OMLX*` or `%LOCALAPPDATA%\OMLX*` | SQLite / JSON | Check for model loading logs and conversation history |
 | **DingTalk AI** | Hermes pairing `~/.hermes/pairing/dingtalk-*.json` | Via Hermes integration (`%USERPROFILE%\.hermes\pairing\`) | JSON | Check Hermes pairing config; user self-report |
 | **WorkBuddy** | `~/Library/Application Support/WorkBuddy/` | `%LOCALAPPDATA%\WorkBuddy\` | JSONL / SQLite | Check session storage; search for project configs |
@@ -85,7 +85,7 @@
 | **Cumora** | `~/Library/Application Support/Cumora/` | `%LOCALAPPDATA%\Cumora\` | JSONL / SQLite | Multi-agent tool; check session storage |
 | **Paseo** | `~/Library/Application Support/Paseo/` | `%LOCALAPPDATA%\Paseo\` | JSONL / SQLite | Multi-agent tool; check session storage |
 | **Obsidian** | `~/Library/Application Support/obsidian/` | `%APPDATA%\obsidian\` | Markdown / JSON | Note tool; check `.obsidian/` plugin/AI settings; may include Canvas |
-| **Notion** | `~/Library/Application Support/Notion/` | `%LOCALAPPDATA%\Notion\` | SQLite / JSON | Note tool; local cache; export via Notion API or user self-report |
+| **Notion** | `~/Library/Application Support/Notion/` | `%LOCALAPPDATA%\Notion\` | SQLite / JSON | Note tool; approved local cache only, no API access |
 | **Apple Notes** | `~/Library/Group Containers/group.com.apple.notes/` | N/A | SQLite (Notes database) | macOS only; do not read without explicit authorization |
 | **TiddlyWiki** | `~/.tiddlywiki/` or project `.tiddlywiki/` | `%USERPROFILE%\.tiddlywiki\` | HTML / JSON | Note tool; check `.tiddlywiki/` directories |
 | **Raycast** | `~/Library/Application Support/Raycast/` | N/A | SQLite / JSON | macOS launcher; includes Raycast AI history and extensions |

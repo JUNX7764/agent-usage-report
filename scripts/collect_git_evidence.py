@@ -36,7 +36,7 @@ def sanitize_remote(value: str) -> str:
     host = parts.hostname or ""
     if parts.port:
         host += f":{parts.port}"
-    return urlunsplit((parts.scheme, host, parts.path, parts.query, ""))
+    return urlunsplit((parts.scheme, host, parts.path, "", ""))
 
 
 def is_noise(path: str) -> bool:
@@ -98,7 +98,8 @@ def identity_match(commit: dict, identities: list[str]) -> bool:
 
 
 def enrich(repo: Path, commit: dict) -> dict:
-    raw = git(repo, "show", "--numstat", "--format=", "--no-renames", commit["hash"])
+    raw = git(repo, "show", "--numstat", "--format=", "--no-renames",
+              "--no-ext-diff", "--no-textconv", commit["hash"])
     files = []
     additions = deletions = 0
     for line in raw.splitlines():
@@ -152,7 +153,9 @@ def choose_representatives(commits: list[dict], count: int) -> list[dict]:
 
 def collect(repo: Path, since: str = "", until: str = "", identities: list[str] | None = None,
             max_commits: int = 2000, representative_count: int = 8,
-            patch_chars: int = 20000) -> dict:
+            patch_chars: int = 0) -> dict:
+    if patch_chars < 0:
+        raise ValueError("patch_chars must be non-negative")
     identities = identities or []
     repo = Path(git(repo, "rev-parse", "--show-toplevel").strip()).resolve()
     shallow = git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
@@ -161,7 +164,11 @@ def collect(repo: Path, since: str = "", until: str = "", identities: list[str] 
     representatives = choose_representatives(enriched, representative_count)
     rep_rows = []
     for row in representatives:
-        patch = git(repo, "show", "--format=fuller", "--no-ext-diff", "--unified=3", row["hash"])
+        # A report needs metadata only. Do not read a full patch just to discard it.
+        patch = ""
+        if patch_chars:
+            patch = git(repo, "show", "--format=fuller", "--no-ext-diff", "--no-textconv",
+                        "--unified=3", row["hash"])
         rep_rows.append(
             {
                 "hash": row["hash"],
@@ -212,9 +219,12 @@ def main() -> int:
     parser.add_argument("--identity", action="append", default=[])
     parser.add_argument("--max-commits", type=int, default=2000)
     parser.add_argument("--representative-count", type=int, default=8)
-    parser.add_argument("--patch-chars", type=int, default=20000)
+    parser.add_argument("--patch-chars", type=int, default=0,
+                        help="Explicitly include up to N patch characters per commit (default: 0, summary only).")
     parser.add_argument("-o", "--output", type=Path)
     args = parser.parse_args()
+    if args.patch_chars < 0:
+        parser.error("--patch-chars must be non-negative")
     result = collect(
         args.repo, args.since, args.until, args.identity,
         args.max_commits, args.representative_count, args.patch_chars,
