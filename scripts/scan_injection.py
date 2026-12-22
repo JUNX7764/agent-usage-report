@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Iterable
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
-CONTEXT_CHARS = 80
 
 # Prompt-injection / manipulation patterns (case-insensitive)
 PATTERNS = {
@@ -165,16 +164,15 @@ def scan(root: Path, excludes: Iterable[str] = ()) -> dict:
 def _scan_line(line: str, line_number: int, relative: str, findings: list[dict]) -> None:
     """Run all patterns against a single line and append matches."""
     for kind, pattern in PATTERNS.items():
-        for match in pattern.finditer(line):
-            start = max(0, match.start() - CONTEXT_CHARS // 2)
-            end = min(len(line), match.end() + CONTEXT_CHARS // 2)
-            context = line[start:end].strip()
+        for _ in pattern.finditer(line):
+            # Do not copy source text into scan artifacts or stdout. A match
+            # can include or sit beside sensitive content, even on one line.
             findings.append(
                 {
                     "path": relative,
                     "line": line_number,
                     "pattern": kind,
-                    "context": context,
+                    "context": "<redacted>",  # keep the v1 result shape
                 }
             )
 
