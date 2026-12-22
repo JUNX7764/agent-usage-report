@@ -31,10 +31,18 @@ def _home() -> Path:
     return Path.home()
 
 
+def _xdg_home(key: str, default: Path) -> Path:
+    """XDG base directories must be absolute; ignore empty/relative settings."""
+    value = Path(os.environ.get(key, ""))
+    return value if value.is_absolute() else default
+
+
 def _appdata() -> Path:
     """Return the roaming app-data directory."""
     if sys.platform == "win32":
         return Path(os.environ.get("APPDATA", str(_home() / "AppData" / "Roaming")))
+    if sys.platform.startswith("linux"):
+        return _xdg_home("XDG_CONFIG_HOME", _home() / ".config")
     return _home() / "Library" / "Application Support"
 
 
@@ -42,6 +50,8 @@ def _local_appdata() -> Path:
     """Return the local app-data directory."""
     if sys.platform == "win32":
         return Path(os.environ.get("LOCALAPPDATA", str(_home() / "AppData" / "Local")))
+    if sys.platform.startswith("linux"):
+        return _xdg_home("XDG_DATA_HOME", _home() / ".local" / "share")
     return _home() / "Library" / "Application Support"
 
 
@@ -57,6 +67,8 @@ def _agent_paths() -> dict[str, list[Path]]:
     home = _home()
     appdata = _appdata()
     local = _local_appdata()
+    config_home = appdata if sys.platform.startswith("linux") else home / ".config"
+    data_home = local if sys.platform.startswith("linux") else home / ".local" / "share"
 
     return {
         "Proma": [home / ".proma"],
@@ -116,8 +128,8 @@ def _agent_paths() -> dict[str, list[Path]]:
             [Path(os.environ["DSH_HOME"])] if os.environ.get("DSH_HOME") else []
         ) + [home / ".dsh"],
         "OpenCode": [
-            home / ".local" / "share" / "opencode",  # XDG data dir (sessions / opencode.db)
-            home / ".config" / "opencode",  # XDG config dir 变体
+            data_home / "opencode",  # XDG data dir (sessions / opencode.db)
+            config_home / "opencode",  # XDG config dir 变体
             home / ".opencode",  # binary + config dir
             appdata / "OpenCode",
             appdata / "opencode",
@@ -129,13 +141,13 @@ def _agent_paths() -> dict[str, list[Path]]:
         "Pi": [appdata / "Pi", home / ".pi"],
         "Grok Build": [appdata / "Grok Build"],
         "Copilot CLI": [home / ".copilot", home / ".github" / "copilot"],
-        "Zed": [appdata / "Zed", home / ".config" / "zed"],
+        "Zed": [appdata / "Zed", config_home / "zed"],
         "Warp": [appdata / "dev.warp.Warp-Stable", home / ".warp"],
         "Augment": [home / ".augment"],
         "OpenClaw": [appdata / "OpenClaw", home / ".openclaw", home / ".kimi_openclaw"],
         "Bub": [appdata / "Bub"],
         "Cradle": [appdata / "Cradle"],
-        "MiMo Code": [appdata / "MiMo Code", home / ".local" / "share" / "mimocode"],
+        "MiMo Code": [appdata / "MiMo Code", data_home / "mimocode"],
         "Craft Agent": [appdata / "Craft Agent"],
         "Droid": [appdata / "Droid"],
         "ZCode": [appdata / "ZCode", home / ".zcode"],
@@ -879,9 +891,15 @@ def _discover_unknown_candidates(known_paths: set[str]) -> list[dict]:
     交给用户认领。宁可多列几个误报，也不静默漏掉未登记的新工具。
     """
     home = _home()
-    roots = [home, home / ".config", home / ".local" / "share", _appdata(), _local_appdata()]
+    roots = [home, _appdata(), _local_appdata()]
+    if not sys.platform.startswith("linux"):
+        roots += [home / ".config", home / ".local" / "share"]
+    roots = list(dict.fromkeys(roots))
     root_set = {str(r) for r in roots}
-    root_set.update({str(home / ".config"), str(home / ".local")})  # 根的父目录也不当候选
+    # A nested XDG directory's parent is a container, not another agent.
+    for root in roots:
+        if home in root.parents:
+            root_set.update(str(p) for p in root.parents if home in p.parents)
     candidates: list[dict] = []
     seen: set[str] = set()
     for root in roots:
