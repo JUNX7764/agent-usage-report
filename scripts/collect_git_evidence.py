@@ -66,6 +66,12 @@ def classify(subject: str, paths: list[str]) -> list[str]:
 def parse_log(repo: Path, since: str, until: str, max_commits: int) -> list[dict]:
     fmt = "%H%x1f%aN%x1f%aE%x1f%aI%x1f%cN%x1f%cE%x1f%cI%x1f%P%x1f%s%x1e"
     args = ["log", "--all", "--use-mailmap", f"--format={fmt}", f"--max-count={max_commits}"]
+    # A date-only report period includes the entire local calendar day. Git
+    # fills an omitted clock with the current time of day on many versions.
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", since):
+        since += " 00:00:00"
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", until):
+        until += " 23:59:59"
     if since:
         args.append(f"--since={since}")
     if until:
@@ -214,8 +220,8 @@ def collect(repo: Path, since: str = "", until: str = "", identities: list[str] 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", type=Path, required=True)
-    parser.add_argument("--since", default="")
-    parser.add_argument("--until", default="")
+    parser.add_argument("--since", default="", help="Inclusive Git date; YYYY-MM-DD starts at local midnight.")
+    parser.add_argument("--until", default="", help="Inclusive Git date; YYYY-MM-DD includes the full local day.")
     parser.add_argument("--identity", action="append", default=[])
     parser.add_argument("--max-commits", type=int, default=2000)
     parser.add_argument("--representative-count", type=int, default=8)
