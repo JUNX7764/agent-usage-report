@@ -3,8 +3,10 @@ from __future__ import annotations
 import importlib.util
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import date, datetime
 from pathlib import Path
 
@@ -83,7 +85,7 @@ class KeptScriptTests(unittest.TestCase):
             self.assertNotIn(sample_value, serialized)
             self.assertFalse(result["full_values_returned"])
 
-    def test_git_collection_includes_representative_patch(self):
+    def test_git_collection_defaults_to_summary_without_source_text(self):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             subprocess.run(["git", "init", "-q", str(repo)], check=True)
@@ -92,10 +94,36 @@ class KeptScriptTests(unittest.TestCase):
             (repo / "app.py").write_text("print('v1')\n", encoding="utf-8")
             subprocess.run(["git", "-C", str(repo), "add", "app.py"], check=True)
             subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "feat: add app"], check=True)
-            result = git_mod.collect(repo, identities=["test@example.com"], representative_count=1)
+            with mock.patch.object(git_mod, "git", wraps=git_mod.git) as commands:
+                result = git_mod.collect(repo, identities=["test@example.com"], representative_count=1)
             self.assertEqual(result["summary"]["commit_count"], 1)
             self.assertEqual(len(result["representative_commits"]), 1)
-            self.assertIn("app.py", result["representative_commits"][0]["files"])
+            item = result["representative_commits"][0]
+            self.assertIn("app.py", item["files"])
+            self.assertEqual(item["patch"], "")
+            self.assertFalse(item["patch_truncated"])
+            self.assertNotIn("print('v1')", json.dumps(result))
+            self.assertFalse(any("--format=fuller" in call.args for call in commands.call_args_list))
+
+            output = subprocess.check_output([
+                sys.executable, str(SCRIPTS / "collect_git_evidence.py"), "--repo", str(repo)
+            ], text=True)
+            self.assertEqual(json.loads(output)["representative_commits"][0]["patch"], "")
+
+            # The standalone collector still accepts an explicit positive limit.
+            limited = git_mod.collect(repo, patch_chars=10)["representative_commits"][0]
+            self.assertEqual(len(limited["patch"]), 10)
+            self.assertTrue(limited["patch_truncated"])
+
+    def test_git_collection_rejects_negative_patch_limit_before_reading(self):
+        with mock.patch.object(git_mod, "git", side_effect=AssertionError("unexpected Git read")):
+            with self.assertRaisesRegex(ValueError, "patch_chars"):
+                git_mod.collect(Path("."), patch_chars=-1)
+
+    def test_git_remote_summary_drops_url_query_and_fragment(self):
+        remote = "https://example.invalid:8443/demo.git?fixture=test#section"
+        self.assertEqual(git_mod.sanitize_remote(remote), "https://example.invalid:8443/demo.git")
+        self.assertEqual(git_mod.sanitize_remote("git@example.invalid:demo"), "git@example.invalid:demo")
 
 
 class BuildReportDataTests(unittest.TestCase):

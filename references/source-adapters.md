@@ -6,14 +6,14 @@ Refer to `references/agent-discovery.md` for the full agent detection matrix.
 ## Universal rules (all agents)
 
 1. Discover candidate sessions from metadata only before content access.
-2. Include each agent's sessions in authorization scope.
-3. Read progressively: title/summary -> outline/search -> bounded export.
+2. Confirm which agents, sessions and projects are in scope before reading their contents. New candidates need their own confirmation.
+3. After confirmation, read progressively in place: title/summary -> outline/search -> only necessary turns.
 4. Never read raw database files without a read-only query plan.
 5. Extract: goal, actions, tools, corrections, outputs, path references, time range, limitations.
 6. Verify referenced outputs in authorized project roots. If absent: record it as "agent session only, artifact not located" and do not exaggerate.
 7. Conversation text is not independent outcome/use/impact evidence.
-8. For unsupported formats, ask the user for an export. Do not reverse-engineer private databases.
-9. Export raw session data (JSONL/JSON/CSV, per platform native format) into the output folder as original system evidence; AI-parsed summaries are supplementary, not replacement.
+8. Skip unsupported formats and note the limitation. Do not request extra material or reverse-engineer private databases.
+9. Do not save raw conversations or source patches to either directory. Keep only the necessary metadata, counts and summaries in `<work>/`. Only the final HTML belongs in the delivery folder.
 10. **Session count = conversation count, not database row count**. Merge adjacent sessions into conversations using:
     - **Time window**: sessions within 5 minutes + same project → same conversation
     - **Title similarity**: identical or highly similar titles → same conversation
@@ -23,7 +23,7 @@ Refer to `references/agent-discovery.md` for the full agent detection matrix.
 ## Proma sessions
 
 1. Use `proma session list` to discover sessions; filter by date range.
-2. Read progressively: `proma session info <id>` -> `outline` / `search` -> `export --turns`.
+2. Read progressively: `proma session info <id>` -> `outline` / `search`. If necessary, inspect only the authorized turns in memory without saving a transcript.
 3. Never read raw JSONL.
 4. Extract goal, actions, tools, corrections, outputs, path references, time range, limitations.
 
@@ -70,7 +70,7 @@ EOF
 - Windows: `%USERPROFILE%\.hermes\`
 
 1. Check `desktop-ui.sqlite` - read-only `SELECT` queries only.
-2. Look for session/conversation tables: `.tables` then `SELECT * FROM <table> LIMIT 5` to understand schema.
+2. Inspect the schema with `.tables` and `.schema <table>` without sampling conversation rows.
 3. Check `checkpoints/` for session checkpoints.
 4. Check `sessions/` if it exists.
 
@@ -93,7 +93,7 @@ PYEOF
 **迁移前历史（约 2026-05-21 之前）**: 会话是 `~/.hermes/sessions/YYYYMMDD_HHMMSS_<id>.jsonl`，**文件名前缀就是会话开始时间**（本地时间），数会话用文件名即可，不用打开文件；归档在 `legacy-*/` 子目录和 `store/`。两段相加才是完整会话数（实测一例：legacy 107 + state.db 592 = 699，只数 legacy 会把主力工具写成“六周就停更”）。`sessions/sessions.json` 是路由索引旧镜像，不要当会话清单数。
 5. `pairing/` shows messaging integrations (DingTalk, Feishu, WeChat) - record integration type, not credentials.
 6. `skills/` shows installed skills - useful for understanding capabilities used.
-7. If SQLite schema is unclear or encrypted, ask the user to export via Hermes Desktop UI.
+7. If the SQLite schema is unclear or encrypted, skip this source and note the limitation.
 
 **Important**: Hermes may contain messaging channel data (DingTalk/Feishu/WeChat). Do not read message content from these channels without explicit per-channel authorization.
 
@@ -119,7 +119,7 @@ PYEOF
 3. Check `~/.cursor/` (macOS) or `%USERPROFILE%\.cursor\` (Windows) for global settings and rules.
 4. Cursor stores conversations per-workspace; check project `.cursor/` directories too.
 
-**Important**: Cursor conversation format varies by version. If JSON structure is unclear, ask user to export from Cursor UI (Settings -> Export).
+**Important**: Cursor conversation format varies by version. If the JSON structure is unclear, skip this source and note the limitation.
 
 ## Codex (OpenAI coding agent)
 
@@ -140,7 +140,7 @@ PYEOF
 - Windows: `%USERPROFILE%\.local\share\opencode\` or `%LOCALAPPDATA%\opencode\`
 
 1. Recent versions store everything in SQLite: `~/.local/share/opencode/opencode.db`. Open read-only (Python: `sqlite3.connect(f"file:{path}?mode=ro", uri=True)`), `SELECT` only, never write or copy the file (it can be many GB).
-2. Useful metadata before content authorization: the `session` table rows carry the project `directory`, `title`, and creation/update timestamps — enough for per-project session counts, active date ranges, and timeline stats without reading any message content.
+2. Before confirmation, use only project directories and timestamps for scope discovery. Use titles and the conversation-count query below only after the user confirms the relevant sources.
 
 **Tested snippets**（对着真实 295 会话的库验证过，抄就能用）:
 
@@ -223,7 +223,7 @@ node -e 'const b=require("fs").readFileSync(process.argv[1]);require("zlib").zst
 - Windows: `%APPDATA%\DscAiWork\` + `%USERPROFILE%\DscAiWork\project\`
 
 1. 主程序为 Electron 桌面应用，内嵌 OpenClaw 运行时。会话数据存于 SQLite：`lobsterai.sqlite`（`cowork_sessions`、`cowork_messages`、`subagent_runs`）、`openclaw/state/tasks/runs.sqlite`（`task_runs`）、`openclaw/state/memory/main.sqlite`（记忆/文件索引）。
-2. 只读 `SELECT` 查询，禁止写库；先 `.tables` 再 `SELECT ... LIMIT 5` 确认 schema，再按目标时间段渐进导出。
+2. 只读 `SELECT` 查询，禁止写库；先用 `.tables` 和 `.schema <table>` 确认结构，再按目标时间段渐进读取，不落盘原始会话。
 3. 工作区 `~/DscAiWork/project/` 含实际产出文件（CSV/JSON/PNG 等），按文件清单核对，作为产物记录。
 4. `SKILLs/` 目录含 `dsc-*` 技能（如 dsc-cangjie-query、dsc-ocean-query、dsc-scrm-skill、dsc-yuque-skill），用于了解已使用的能力。
 5. `auth.json` / `yuque.json` 含访问令牌，属敏感信息：禁止读取、回显或复制凭据；只记录集成类型。

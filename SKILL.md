@@ -91,7 +91,7 @@ python scripts\scan_agents.py -o <work>\agents_found.json
 
 对每个 AI 参与的项目自动判断：
 
-- **你做的**（`created`）：满足以下任一条件即**自动纳入**：
+- **你做的**（`created`）：满足以下任一条件即**建议纳入**：
   1. 时间段内有你的 Git 提交
   2. 有 AI 参与痕迹（`.context/`、`AGENTS.md`、`.claude/`、`.cursor/` 等）且时间段内活跃（文件修改时间或目录创建时间在范围内）
   3. 位于 Proma/Claude/Codex 等 Agent 工作区内，且有 `AGENTS.md` 或会话记录
@@ -100,7 +100,7 @@ python scripts\scan_agents.py -o <work>\agents_found.json
 
 - **不确定的**（`uncertain`）：既无 Git 提交、也无明显 AI 痕迹、也不在 Agent 工作区 → 保守排除，但在日志中说明。
 
-归类完成后，用一句话告诉用户纳入和排除的情况（例如："纳入了 10 个你参与的项目（含 Proma 工作区的 2 个），排除了 3 个下载的开源库"），然后直接进入 Step 4，不展示确认表。
+归类完成后，列出拟纳入的项目与 Agent 会话范围，简述排除项，请用户一次确认。**用户确认前停在元数据阶段**：不运行 Step 4 的哈希或内容扫描，不读取会话正文。只对已获确认的范围继续；新发现的来源需另行确认。
 
 
 ### 4. 安全扫描（只读）
@@ -132,7 +132,7 @@ python3 scripts/scan_injection.py <root> -o <work>/injection-<id>.json
 4. **诚实原则**：会话记录只能证明“讨论过/尝试过/执行过”，不能单独证明“完成了/一直在用/别人也在用”。拿不准就写得保守，或标“未记录”。
 5. **会话统计 = 对话统计**：收集 `session_count` 时，**必须按 `source-adapters.md` 的通用规则第 10 条合并相邻 session**（时间窗口 5 分钟 + 同一项目 → 同一对话），不能直接数数据库行数。OpenCode/Cursor 等工具可能为一次对话创建多条 session 记录，必须合并后再统计。Proma/Claude Code/Hermes 等工具已经是对话级记录，直接计数即可。
 6. 收集**会话时间戳**（文件 mtime 或会话元数据，均不读内容即可拿到），用于趣味统计。
-7. 可选：对有 Git 的项目运行 `collect_git_evidence.py` 取代表性提交，用来丰富成就卡（只取摘要，不生成 bundle、不做外部验真）。
+7. 可选：对有 Git 的项目运行 `collect_git_evidence.py` 取代表性提交，用来丰富成就卡（只取摘要，保持默认 `--patch-chars 0`，不生成 bundle、不做外部验真）。摘要只留在 `<work>/`，不保存原始补丁或会话副本。
 
 ### 6. 聚合数据并渲染报告
 
