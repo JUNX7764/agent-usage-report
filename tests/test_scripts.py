@@ -155,6 +155,55 @@ class BuildReportDataTests(unittest.TestCase):
         # timeline merged and sorted from milestones
         self.assertEqual(result["timeline"][0]["date"], "2026-05-11")
 
+    def test_project_counts_without_dates_do_not_invent_milestones(self):
+        data = sample_input()
+        data["projects"] = [{"name": "A", "session_count": 4, "active_days": 3}]
+        result = build_mod.build(data)
+        self.assertEqual(result["projects"][0]["milestones"], [])
+        self.assertEqual(result["stats"]["project_density"]["density"], 1.3)
+        self.assertEqual([item["project"] for item in result["timeline"]], [""])
+        self.assertIn("并肩作战 4 次", render_mod.render(result))
+        data.pop("session_timestamps")
+        self.assertEqual(build_mod.build(data)["timeline"], [])
+        data["projects"][0]["session_count"] = "four"
+        with self.assertRaisesRegex(ValueError, "session_count"):
+            build_mod.build(data)
+
+    def test_project_events_use_only_its_own_dates_and_keep_explicit_events(self):
+        data = sample_input()
+        data["projects"][0]["session_timestamps"] = ["2026-06-30T10:00:00"]
+        data["projects"].extend([
+            {"name": "A", "session_count": 2, "active_days": 2, "session_timestamps": [
+                "2026-05-30T11:00:00", "2026-04-25T08:30:00", "2026-03-10T12:00:00"]},
+            {"name": "B", "session_timestamps": [
+                "2026-05-18T10:00:00", "2026-05-18T15:00:00"]},
+            {"name": "C", "session_count": 1, "active_days": 1},
+        ])
+        result = build_mod.build(data)
+        self.assertEqual([(t["date"], t["project"]) for t in result["timeline"]], [
+            ("2026-04-25", "A"), ("2026-05-11", data["projects"][0]["name"]),
+            ("2026-05-18", "B"), ("2026-05-30", "A")])
+        self.assertEqual(result["projects"][0]["milestones"], data["projects"][0]["milestones"])
+        self.assertEqual(result["fun_stats"]["session_count"], 4)
+        self.assertNotIn("session_timestamps", result["projects"][1])
+        self.assertNotIn("项目启动", render_mod.render(result))
+
+    def test_project_facts_are_not_assigned_to_individual_tools_without_evidence(self):
+        data = sample_input()
+        project = data["projects"][0]
+        project.update(session_count=12, ai_tools=["Proma", "Cursor"])
+        result = build_mod.build(data)
+        self.assertIsNone(result["stats"]["top_dedication"])
+        self.assertNotIn("疾跑模式", render_mod.render(result))
+        project.update(session_count=2)
+        self.assertIsNone(build_mod.build(data)["stats"]["top_dedication"])
+        project.update(ai_tools=["Proma"], session_count=12)
+        self.assertIsNone(build_mod.build(data)["stats"]["top_dedication"])
+        project.update(session_count=4, active_days=2)
+        result = build_mod.build(data)
+        self.assertEqual(result["stats"]["top_dedication"]["ratio"], 40.0)
+        self.assertIn("疾跑模式", render_mod.render(result))
+
     def test_build_rejects_missing_fields_and_bad_values(self):
         with self.assertRaises(ValueError):
             build_mod.build({"period_start": "2026-04-01", "period_end": "2026-06-30"})
