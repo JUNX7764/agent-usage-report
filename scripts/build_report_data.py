@@ -64,9 +64,17 @@ def parse_timestamp(value: str) -> datetime:
     if text.endswith("Z"):
         text = text[:-1] + "+00:00"
     try:
-        return datetime.fromisoformat(text)
-    except ValueError:
+        # Unqualified times are local. Convert each instant separately so historical
+        # daylight-saving offsets are respected even when building months later.
+        return datetime.fromisoformat(text).astimezone()
+    except (ValueError, OverflowError, OSError):
         raise ValueError(f"session_timestamps 中的时间戳无法解析: {value!r}")
+
+
+def period_timestamps(row: Dict[str, Any], start: date, end: date) -> List[datetime]:
+    """Filter on local calendar days, not the source offset's date."""
+    parsed = (parse_timestamp(str(raw)) for raw in row.get("session_timestamps") or [])
+    return [ts for ts in parsed if start <= ts.date() <= end]
 
 
 def period_label(start: date, end: date) -> str:
@@ -105,7 +113,7 @@ def period_noun(start: date, end: date) -> str:
     return "这段时间"
 
 
-def generate_agent_tags(agent: Dict[str, Any], all_timestamps: List[datetime]) -> List[str]:
+def generate_agent_tags(agent: Dict[str, Any], agent_timestamps: List[datetime]) -> List[str]:
     """Generate fun tags for an agent based on usage patterns (text only, no emoji)."""
     tags = []
     session_count = agent.get("session_count") or 0
@@ -130,7 +138,6 @@ def generate_agent_tags(agent: Dict[str, Any], all_timestamps: List[datetime]) -
             pass
     
     # Time-based tags (only if agent has own session_timestamps)
-    agent_timestamps = agent.get("session_timestamps") or []
     if agent_timestamps:
         night = sum(1 for ts in agent_timestamps if ts.hour >= 23 or ts.hour < 5)
         morning = sum(1 for ts in agent_timestamps if 5 <= ts.hour < 7)
@@ -420,7 +427,7 @@ def build(data: Dict[str, Any]) -> Dict[str, Any]:
             "first_seen": row.get("first_seen"),
             "last_seen": row.get("last_seen"),
             "note": row.get("note"),
-            "_raw": row,  # Keep raw data for tag generation later
+            "tags": generate_agent_tags(row, period_timestamps(row, start, end)),
         }
         normalized_agents.append(agent_data)
 
@@ -461,14 +468,7 @@ def build(data: Dict[str, Any]) -> Dict[str, Any]:
     narrative = data.get("narrative") or {}
     paragraphs = narrative.get("paragraphs") or []
 
-    timestamps = []
-    for raw in data.get("session_timestamps") or []:
-        timestamps.append(parse_timestamp(str(raw)))
-
-    # Generate tags for agents now that timestamps are available
-    for agent_data in normalized_agents:
-        agent_data["tags"] = generate_agent_tags(agent_data["_raw"], timestamps)
-        del agent_data["_raw"]  # Remove temporary raw data
+    timestamps = period_timestamps(data, start, end)
 
     sessions_total = sum(a["session_count"] or 0 for a in normalized_agents)
     top_agent = None

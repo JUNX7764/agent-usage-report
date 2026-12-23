@@ -150,6 +150,48 @@ class BuildReportDataTests(unittest.TestCase):
         result = build_mod.build(sample_input())
         self.assertIsNone(result.get("style_warnings"))
 
+    def test_mixed_timestamp_sources_use_local_dates_before_period_filtering(self):
+        from datetime import timedelta, timezone
+
+        data = sample_input()
+        data["projects"] = []
+        # Express known local instants in the formats supplied by different tools.
+        utc = datetime(2026, 4, 1, 0, 10).astimezone(timezone.utc)
+        offset = datetime(2026, 6, 30, 23, 50).astimezone(timezone(timedelta(hours=-7)))
+        data["session_timestamps"] = [
+            "2026-03-31T23:59:59", utc.isoformat().replace("+00:00", "Z"),
+            "2026-04-01T12:00:00", offset.isoformat(), "2026-07-01T00:00:00",
+        ]
+        result = build_mod.build(data)
+        fun = result["fun_stats"]
+        self.assertEqual(fun["monthly_rhythm"], {"2026-04": 2, "2026-06": 1})
+        self.assertEqual(fun["night_sessions"], 2)
+        self.assertEqual(fun["session_count"], 3)
+        self.assertEqual(datetime.fromisoformat(fun["earliest"]), utc)
+        self.assertEqual(datetime.fromisoformat(fun["latest"]), offset)
+        self.assertEqual([t["date"] for t in result["timeline"]], ["2026-04-01", "2026-06-01"])
+        self.assertNotIn("月度全勤", render_mod.render(result))
+        self.assertEqual(result["stats"]["sessions_total"], 13)
+
+    def test_unrelated_dates_do_not_create_a_timeline_or_hidden_stats(self):
+        data = sample_input()
+        data["projects"] = []
+        data["session_timestamps"] = ["2025-12-12T12:00:00", "2026-07-01T00:00:00"]
+        result = build_mod.build(data)
+        self.assertEqual(result["timeline"], [])
+        self.assertNotIn("隐藏战绩", render_mod.render(result))
+
+    def test_agent_tags_use_only_its_own_in_period_timestamp_strings(self):
+        data = sample_input()
+        data["agents"][0]["session_timestamps"] = [
+            "2026-04-02T05:15:00", "2026-03-15T03:00:00"]
+        result = build_mod.build(data)
+        self.assertIn("晨间咖啡伴侣", result["agents"][0]["tags"])
+        self.assertNotIn("深夜救场王", result["agents"][0]["tags"])
+        self.assertNotIn("晨间咖啡伴侣", result["agents"][1]["tags"])
+        self.assertNotIn("session_timestamps", result["agents"][0])
+        self.assertEqual(result["fun_stats"]["session_count"], 4)
+
     def test_period_noun_matches_review_range(self):
         self.assertEqual(build_mod.period_noun(date(2026, 4, 1), date(2026, 6, 30)), "\u672c\u5b63")
         self.assertEqual(build_mod.period_noun(date(2026, 5, 1), date(2026, 5, 31)), "\u672c\u6708")

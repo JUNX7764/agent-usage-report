@@ -80,7 +80,8 @@ Agent 在深挖阶段结束后组装此文件。必填：`owner`、`period_start
 - `projects[].session_count` 和 `active_days` 分别表示项目会话数和活跃天数。只在该项目明确使用单一 Agent 且计数不超过其会话总数时，才用于计算该 Agent 的项目占比。
 - `narrative`：Agent 代写的轻松总结，用户可改。**没有固定模板**：`headline` 可省略，`paragraphs` 段落数不限（建议 2–4 段），结构、切入角度、详略都由 Agent 按 `references/narrative-writing-guide.md` 的风格原则自由发挥——指南里的范文是灵感参照，不是填空模板。报告版块标题里的周期词（「本月总结」「本季总结」「今年总结」「这段时间的总结」）由脚本按实际复盘周期自动生成（`meta.period_noun`），文案里提到周期时与 `period_noun` 保持同一个词。**风格底线是确定性的**：`build_report_data.py` 会扫描 narrative 和 `agents[].note` 里的 AI 腔禁用词（协助/赋能/闭环/成功完成……），命中写入输出的 `style_warnings` 并在终端警告；有警告必须重写后重跑，不带警告才能交付。
 - `narrative.share_text`：可选但强烈建议。SHARE 按钮「复制分享文案」复制的全文，100–150 字（超过 160 字会进 `style_warnings`），写法见指南第二章。不填时脚本用确定性骨架兜底（按数据特征选深夜型/冲刺型/日常型），保证功能可用但有模版感。
-- `session_timestamps`：可选。会话时间戳列表（来自文件 mtime 或会话元数据，**不读内容**即可获得）。提供后脚本确定性计算隐藏战绩。
+- `session_timestamps`：可选。来自文件 mtime 或会话元数据的 ISO 时间戳列表。无时区表示构建机器的本地时间；带 `Z` 或偏移量时按各自的时刻转为本地时间。以本地日期筛选复盘区间（含首尾两天）后计算隐藏战绩和按月汇总。总会话数仍取各 Agent 在区间内的 `session_count`，不以时间戳样本数替代。
+- `agents[].session_timestamps`（可选）：格式、时区和日期范围同上。只用于对应 Agent 的时间标签，不额外计入全局统计。
 
 ## 校验规则（build_report_data.py 强制）
 
